@@ -598,11 +598,11 @@
         ];
 
         const DEFAULT_GUESTS = [
-            { id: 'g1', churchId: DEFAULT_CHURCH_ID, memberId: 'u4', memberName: 'membro1', grupo: 'Grupo 1', name: 'Carlos Silva', obs: 'Convidado do trabalho', inviteSent: true, needsTransport: false, rsvp: 'Confirmado', attended: true, acceptsVisit: 'Sim', visitStatus: 'Pendente', visitDate: '', visitNotes: '', status: 'Presente' },
-            { id: 'g2', churchId: DEFAULT_CHURCH_ID, memberId: 'u4', memberName: 'membro1', grupo: 'Grupo 1', name: 'Ana Souza', obs: 'Vizinha', inviteSent: true, needsTransport: false, rsvp: 'Confirmado', attended: false, acceptsVisit: 'Pendente', visitStatus: 'Pendente', visitDate: '', visitNotes: '', status: 'Confirmado' },
-            { id: 'g3', churchId: DEFAULT_CHURCH_ID, memberId: 'u6', memberName: 'joao_g1', grupo: 'Grupo 1', name: 'Roberto Dias', obs: 'Familiar', inviteSent: false, needsTransport: false, rsvp: 'Pendente', attended: false, acceptsVisit: 'Pendente', visitStatus: 'Pendente', visitDate: '', visitNotes: '', status: 'Pendente' },
-            { id: 'g4', churchId: DEFAULT_CHURCH_ID, memberId: 'u5', memberName: 'membro2', grupo: 'Grupo 2', name: 'Juliana Lima', obs: 'Amiga da escola', inviteSent: true, needsTransport: false, rsvp: 'Confirmado', attended: true, acceptsVisit: 'Sim', visitStatus: 'Pendente', visitDate: '', visitNotes: '', status: 'Presente' },
-            { id: 'g5', churchId: DEFAULT_CHURCH_ID, memberId: 'u7', memberName: 'maria_g2', grupo: 'Grupo 2', name: 'Marcos Paulo', obs: 'Convidado para o louvor', inviteSent: false, needsTransport: false, rsvp: 'Confirmado', attended: false, acceptsVisit: 'Pendente', visitStatus: 'Pendente', visitDate: '', visitNotes: '', status: 'Confirmado' }
+            { id: 'g1', churchId: DEFAULT_CHURCH_ID, memberId: 'u4', memberName: 'membro1', grupo: 'Grupo 1', name: 'Carlos Silva', obs: 'Convidado do trabalho', inviteSent: true, needsTransport: false, rsvp: 'Confirmado', attended: true, attendanceType: 'presencial', acceptsVisit: 'Sim', visitStatus: 'Pendente', visitDate: '', visitNotes: '', status: 'Presente' },
+            { id: 'g2', churchId: DEFAULT_CHURCH_ID, memberId: 'u4', memberName: 'membro1', grupo: 'Grupo 1', name: 'Ana Souza', obs: 'Vizinha', inviteSent: true, needsTransport: false, rsvp: 'Confirmado', attended: false, attendanceType: 'nao_presente', acceptsVisit: 'Pendente', visitStatus: 'Pendente', visitDate: '', visitNotes: '', status: 'Confirmado' },
+            { id: 'g3', churchId: DEFAULT_CHURCH_ID, memberId: 'u6', memberName: 'joao_g1', grupo: 'Grupo 1', name: 'Roberto Dias', obs: 'Familiar', inviteSent: false, needsTransport: false, rsvp: 'Pendente', attended: false, attendanceType: 'nao_presente', acceptsVisit: 'Pendente', visitStatus: 'Pendente', visitDate: '', visitNotes: '', status: 'Pendente' },
+            { id: 'g4', churchId: DEFAULT_CHURCH_ID, memberId: 'u5', memberName: 'membro2', grupo: 'Grupo 2', name: 'Juliana Lima', obs: 'Amiga da escola', inviteSent: true, needsTransport: false, rsvp: 'Confirmado', attended: true, attendanceType: 'presencial', acceptsVisit: 'Sim', visitStatus: 'Pendente', visitDate: '', visitNotes: '', status: 'Presente' },
+            { id: 'g5', churchId: DEFAULT_CHURCH_ID, memberId: 'u7', memberName: 'maria_g2', grupo: 'Grupo 2', name: 'Marcos Paulo', obs: 'Convidado para o louvor', inviteSent: false, needsTransport: false, rsvp: 'Confirmado', attended: false, attendanceType: 'nao_presente', acceptsVisit: 'Pendente', visitStatus: 'Pendente', visitDate: '', visitNotes: '', status: 'Confirmado' }
         ];
 
         // --- CPF HELPERS ---
@@ -716,9 +716,14 @@
                 else if (guest.status === 'Ausente' || guest.status === 'Não vai') guest.rsvp = 'Não vai';
                 else guest.rsvp = 'Pendente';
             }
-            if (typeof guest.attended !== 'boolean') {
-                guest.attended = guest.status === 'Presente';
+            if (!['presencial', 'online', 'nao_presente'].includes(guest.attendanceType)) {
+                if (guest.attended === true || guest.status === 'Presente') {
+                    guest.attendanceType = 'presencial';
+                } else {
+                    guest.attendanceType = 'nao_presente';
+                }
             }
+            guest.attended = guest.attendanceType === 'presencial' || guest.attendanceType === 'online';
             if (!guest.acceptsVisit) {
                 guest.acceptsVisit = 'Pendente';
             }
@@ -736,14 +741,24 @@
         }
 
         function syncLegacyGuestStatus(guest) {
+            const attType = guest.attendanceType || (guest.attended ? 'presencial' : 'nao_presente');
+            guest.attendanceType = attType;
+            guest.attended = attType === 'presencial' || attType === 'online';
+
             if (guest.attended) {
                 guest.status = 'Presente';
-            } else if (guest.rsvp === 'Confirmado') {
-                guest.status = 'Confirmado';
-            } else if (guest.rsvp === 'Não vai') {
-                guest.status = 'Ausente';
             } else {
-                guest.status = 'Pendente';
+                const activeEvent = getActiveChurchEvent(guest.churchId || DEFAULT_CHURCH_ID);
+                const today = getTodayLocalDate();
+                const isEventPast = Boolean(activeEvent && today > activeEvent.date);
+
+                if (isEventPast || guest.rsvp === 'Não vai') {
+                    guest.status = 'Ausente';
+                } else if (guest.rsvp === 'Confirmado') {
+                    guest.status = 'Confirmado';
+                } else {
+                    guest.status = 'Pendente';
+                }
             }
         }
 
@@ -1167,6 +1182,9 @@
             authView.classList.add('hidden');
             mainAppView.classList.remove('hidden');
 
+            // Garante sincronização automática de status (ex: "Não presente" após o evento)
+            db.guests.forEach(syncLegacyGuestStatus);
+
             const currentChurch = getCurrentChurch();
 
             const churchControl = document.getElementById('sidebar-church-control');
@@ -1474,7 +1492,7 @@
 
             let selfCheckinReason = eventRules.checkinReason;
             if (selfCheckinReason === 'Bloqueado até o dia do evento') {
-                selfCheckinReason = 'Disponível no dia do evento';
+                selfCheckinReason = 'Disponível no dia e após o evento';
             }
 
             container.innerHTML = `
@@ -1524,7 +1542,7 @@
                                 <p class="text-sm text-slate-500 mt-0.5">
                                     ${isSelfPresent 
                                         ? 'Sua presença neste evento já está confirmada!' 
-                                        : 'Confirme sua própria participação no dia do evento.'}
+                                        : 'Confirme sua própria participação no dia ou após o evento.'}
                                 </p>
                             </div>
                         </div>
@@ -1554,7 +1572,7 @@
                     <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-6 rounded-2xl shadow-xs border border-slate-200 gap-4">
                         <div>
                             <h3 class="text-lg font-bold text-slate-800">Sua Lista de Convidados</h3>
-                            <p class="text-sm text-slate-500">Confirme previamente quem vai comparecer e registre a presença real no dia do evento.</p>
+                            <p class="text-sm text-slate-500">Confirme previamente quem vai comparecer e registre quem esteve presente (presencial ou online) e aceita visita no lar.</p>
                             <div class="mt-2.5 flex flex-wrap gap-2">
                                 ${eventRules.canRsvp ? `
                                     <span class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
@@ -1570,12 +1588,12 @@
                                 ${eventRules.canCheckin ? `
                                     <span class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
                                         <i class="fa-solid fa-calendar-check"></i>
-                                        <span>Presença no Dia: Liberada hoje!</span>
+                                        <span>Presença & Visita: ${eventRules.checkinReason}</span>
                                     </span>
                                 ` : `
                                     <span class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200">
                                         <i class="fa-solid fa-clock"></i>
-                                        <span>Presença no Dia: ${eventRules.checkinReason}</span>
+                                        <span>Presença & Visita: ${eventRules.checkinReason}</span>
                                     </span>
                                 `}
                             </div>
@@ -1621,6 +1639,11 @@
                                         if (g.acceptsVisit === 'Sim') visitBadgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200';
                                         else if (g.acceptsVisit === 'Não') visitBadgeClass = 'bg-rose-50 text-rose-700 border-rose-200';
 
+                                        const attType = g.attendanceType || (g.attended ? 'presencial' : 'nao_presente');
+                                        let attendanceSelectClass = 'bg-rose-50 text-rose-700 border-rose-200';
+                                        if (attType === 'presencial') attendanceSelectClass = 'bg-emerald-50 text-emerald-700 border-emerald-300';
+                                        else if (attType === 'online') attendanceSelectClass = 'bg-sky-50 text-sky-700 border-sky-300';
+
                                         const isInviteSent = Boolean(g.inviteSent);
                                         const isNeedsTransport = Boolean(g.needsTransport);
 
@@ -1655,14 +1678,15 @@
                                                 </td>
                                                 <td class="py-4 px-6">
                                                     ${eventRules.canCheckin ? `
-                                                        <label class="inline-flex items-center space-x-2 cursor-pointer select-none px-3 py-1.5 rounded-lg border transition-all ${g.attended ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'}">
-                                                            <input type="checkbox" ${g.attended ? 'checked' : ''} onchange="toggleGuestAttendance('${g.id}', this.checked)" class="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4">
-                                                            <span class="text-xs font-semibold">${g.attended ? 'Presente' : 'Marcar Presença'}</span>
-                                                        </label>
+                                                        <select onchange="setGuestAttendanceType('${g.id}', this.value)" class="text-xs font-semibold rounded-lg py-1.5 px-2.5 border focus:outline-none focus:ring-2 focus:ring-brand-500 ${attendanceSelectClass}">
+                                                            <option value="nao_presente" ${attType==='nao_presente'?'selected':''}>Não presente</option>
+                                                            <option value="presencial" ${attType==='presencial'?'selected':''}>Presente (Presencial)</option>
+                                                            <option value="online" ${attType==='online'?'selected':''}>Assistiu Online</option>
+                                                        </select>
                                                     ` : `
-                                                        <span title="${eventRules.checkinReason}" class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border ${g.attended ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'} cursor-not-allowed">
-                                                            <i class="fa-solid ${g.attended ? 'fa-circle-check text-emerald-600' : 'fa-lock text-[10px]'}"></i>
-                                                            <span>${g.attended ? 'Presente' : eventRules.checkinReason}</span>
+                                                        <span title="${eventRules.checkinReason}" class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border ${attType === 'presencial' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : attType === 'online' ? 'bg-sky-50 text-sky-700 border-sky-200' : 'bg-slate-100 text-slate-500 border-slate-200'} cursor-not-allowed">
+                                                            <i class="fa-solid ${attType !== 'nao_presente' ? 'fa-circle-check text-emerald-600' : 'fa-lock text-[10px]'}"></i>
+                                                            <span>${attType === 'presencial' ? 'Presente' : attType === 'online' ? 'Assistiu Online' : eventRules.checkinReason}</span>
                                                         </span>
                                                     `}
                                                 </td>
@@ -2147,6 +2171,9 @@
             const listContainer = document.getElementById('member-boxes-list-container');
             if (!listContainer) return;
 
+            const churchId = getCurrentChurchId();
+            const eventRules = getMemberEventPermissions(churchId);
+            const canEditCheckin = !isRegularMemberOrFunctionRole(db.session.role) || eventRules.canCheckin;
             const grupoName = targetGrupo || db.session.grupo;
             const allMemberBoxes = getFilteredAndSortedMemberBoxes(grupoName);
 
@@ -2230,7 +2257,7 @@
                                                 <th class="py-3.5 px-6">Convite Enviado</th>
                                                 <th class="py-3.5 px-6">Precisa de Transporte</th>
                                                 <th class="py-3.5 px-6">Confirmação Prévia</th>
-                                                <th class="py-3.5 px-6">Presença</th>
+                                                <th class="py-3.5 px-6">Presença no Evento</th>
                                                 <th class="py-3.5 px-6">Visita no Lar</th>
                                                 <th class="py-3.5 px-6 text-right">Ações</th>
                                             </tr>
@@ -2242,7 +2269,19 @@
                                                         Nenhum convidado cadastrado por este membro ainda.
                                                     </td>
                                                 </tr>
-                                            ` : memberBox.guests.map(g => `
+                                            ` : memberBox.guests.map(g => {
+                                                const attType = g.attendanceType || (g.attended ? 'presencial' : 'nao_presente');
+                                                let attendanceSelectClass = 'bg-rose-50 text-rose-700 border-rose-200';
+                                                if (attType === 'presencial') attendanceSelectClass = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                                                else if (attType === 'online') attendanceSelectClass = 'bg-sky-50 text-sky-700 border-sky-200';
+
+                                                const visitSelectClass = g.acceptsVisit === 'Sim'
+                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                    : g.acceptsVisit === 'Não'
+                                                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                        : 'bg-slate-50 text-slate-700 border-slate-200';
+
+                                                return `
                                                 <tr class="hover:bg-slate-50/80 transition-all">
                                                     <td class="py-3.5 px-6 font-medium text-slate-800">${g.name}</td>
                                                     <td class="py-3.5 px-6 text-slate-600">${g.obs || '-'}</td>
@@ -2264,14 +2303,30 @@
                                                         </span>
                                                     </td>
                                                     <td class="py-3.5 px-6">
-                                                        <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold border ${g.attended ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}">
-                                                            ${g.attended ? 'Presente' : 'Não registrado'}
-                                                        </span>
+                                                        ${canEditCheckin ? `
+                                                            <select onchange="setGuestAttendanceType('${g.id}', this.value)" class="text-xs font-semibold rounded-lg py-1 px-2.5 border focus:outline-none focus:ring-2 focus:ring-brand-500 ${attendanceSelectClass}">
+                                                                <option value="nao_presente" ${attType==='nao_presente'?'selected':''}>Não presente</option>
+                                                                <option value="presencial" ${attType==='presencial'?'selected':''}>Presente (Presencial)</option>
+                                                                <option value="online" ${attType==='online'?'selected':''}>Assistiu Online</option>
+                                                            </select>
+                                                        ` : `
+                                                            <span title="${eventRules.checkinReason}" class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold border ${attType === 'presencial' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : attType === 'online' ? 'bg-sky-50 text-sky-700 border-sky-200' : 'bg-slate-100 text-slate-600 border-slate-200'}">
+                                                                ${attType === 'presencial' ? 'Presente (Presencial)' : attType === 'online' ? 'Assistiu Online' : 'Não presente'}
+                                                            </span>
+                                                        `}
                                                     </td>
                                                     <td class="py-3.5 px-6">
-                                                        <span class="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-semibold border ${g.acceptsVisit === 'Sim' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : g.acceptsVisit === 'Não' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-slate-100 text-slate-500 border-slate-200'}">
-                                                            ${g.acceptsVisit === 'Sim' ? '<i class="fa-solid fa-house-chimney-user text-emerald-600"></i><span>Sim</span>' : g.acceptsVisit === 'Não' ? '<span>Não</span>' : '<span>Não informado</span>'}
-                                                        </span>
+                                                        ${canEditCheckin ? `
+                                                            <select onchange="updateGuestVisit('${g.id}', this.value)" class="text-xs font-semibold rounded-lg py-1 px-2.5 border focus:outline-none focus:ring-2 focus:ring-brand-500 ${visitSelectClass}">
+                                                                <option value="Pendente" ${g.acceptsVisit==='Pendente'?'selected':''}>Não informado</option>
+                                                                <option value="Sim" ${g.acceptsVisit==='Sim'?'selected':''}>Sim, aceita visita</option>
+                                                                <option value="Não" ${g.acceptsVisit==='Não'?'selected':''}>Não aceita</option>
+                                                            </select>
+                                                        ` : `
+                                                            <span title="${eventRules.checkinReason}" class="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-semibold border ${g.acceptsVisit === 'Sim' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : g.acceptsVisit === 'Não' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-slate-100 text-slate-500 border-slate-200'}">
+                                                                ${g.acceptsVisit === 'Sim' ? '<i class="fa-solid fa-house-chimney-user text-emerald-600"></i><span>Sim</span>' : g.acceptsVisit === 'Não' ? '<span>Não</span>' : '<span>Não informado</span>'}
+                                                            </span>
+                                                        `}
                                                     </td>
                                                     <td class="py-3.5 px-6 text-right">
                                                         <button onclick="openEditGuestModal('${g.id}')" class="text-slate-400 hover:text-brand-600 p-1.5 transition-colors" title="Editar Convidado">
@@ -2282,7 +2337,7 @@
                                                         </button>
                                                     </td>
                                                 </tr>
-                                            `).join('')}
+                                            `}).join('')}
                                         </tbody>
                                     </table>
                                 </div>
@@ -2306,7 +2361,7 @@
                         <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                             <div>
                                 <h3 class="text-lg font-bold text-slate-800">Convidados por Membro (${grupoName} - ${currentChurch.name})</h3>
-                                <p class="text-sm text-slate-500">Acompanhe individualmente a lista de cada membro, adicione novos membros ou registre convidados.</p>
+                                <p class="text-sm text-slate-500">Acompanhe individualmente a lista de cada membro, confirme presença (presencial/online) e aceite de visita no lar diretamente na tabela.</p>
                             </div>
                             <div class="flex flex-wrap items-center gap-2 shrink-0">
                                 <button onclick="openAddMemberModal('${grupoName.replace(/'/g, "\\'")}')" class="flex items-center space-x-2 bg-slate-800 hover:bg-slate-900 text-white px-4 py-2.5 rounded-xl text-sm font-semibold shadow-sm transition-all">
@@ -3445,8 +3500,8 @@
                 return {
                     canRsvp: false,
                     rsvpReason: 'Evento encerrado',
-                    canCheckin: false,
-                    checkinReason: 'Evento encerrado'
+                    canCheckin: true,
+                    checkinReason: 'Liberado após o evento'
                 };
             }
         }
@@ -3572,6 +3627,7 @@
                 needsTransport,
                 rsvp: 'Pendente',
                 attended: false,
+                attendanceType: 'nao_presente',
                 acceptsVisit: 'Pendente',
                 visitStatus: 'Pendente',
                 visitDate: '',
@@ -3579,6 +3635,7 @@
                 status: 'Pendente'
             };
 
+            syncLegacyGuestStatus(newGuest);
             db.guests.push(newGuest);
             saveDB();
             closeModal();
@@ -3924,6 +3981,7 @@
                 needsTransport,
                 rsvp,
                 attended: false,
+                attendanceType: 'nao_presente',
                 acceptsVisit: 'Pendente',
                 visitStatus: 'Pendente',
                 visitDate: '',
@@ -3931,6 +3989,7 @@
                 status: rsvp === 'Confirmado' ? 'Confirmado' : (rsvp === 'Não vai' ? 'Ausente' : 'Pendente')
             };
 
+            syncLegacyGuestStatus(newGuest);
             db.guests.push(newGuest);
             saveDB();
             closeModal();
@@ -3948,6 +4007,7 @@
             const canEditCheckin = !isMember || eventRules.canCheckin;
             const isInviteSent = Boolean(guest.inviteSent);
             const isNeedsTransport = Boolean(guest.needsTransport);
+            const attType = guest.attendanceType || (guest.attended ? 'presencial' : 'nao_presente');
 
             openModal(`
                 <div class="p-6">
@@ -3987,16 +4047,17 @@
                             </select>
                             ${!canEditRsvp ? `<p class="text-xs text-slate-500 mt-1"><i class="fa-solid fa-lock mr-1"></i> ${eventRules.rsvpReason}</p>` : ''}
                         </div>
-                        <div class="pt-1">
-                            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1.5">Presença no Dia do Evento</label>
-                            <label class="inline-flex items-center space-x-2.5 px-3.5 py-2.5 rounded-xl border w-full ${!canEditCheckin ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed' : 'bg-slate-50 border-slate-300 text-slate-700 cursor-pointer'}">
-                                <input id="edit-guest-attended" type="checkbox" ${guest.attended ? 'checked' : ''} ${!canEditCheckin ? 'disabled' : ''} class="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4">
-                                <span class="text-sm font-medium">Confirmar que esteve Presente no evento</span>
-                            </label>
+                        <div>
+                            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Presença no Evento</label>
+                            <select id="edit-guest-attendance-type" ${!canEditCheckin ? 'disabled' : ''} class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none ${!canEditCheckin ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : ''}">
+                                <option value="nao_presente" ${attType==='nao_presente'?'selected':''}>Não presente</option>
+                                <option value="presencial" ${attType==='presencial'?'selected':''}>Presente (Presencial)</option>
+                                <option value="online" ${attType==='online'?'selected':''}>Assistiu Online</option>
+                            </select>
                             ${!canEditCheckin ? `<p class="text-xs text-amber-600 mt-1"><i class="fa-solid fa-clock mr-1"></i> ${eventRules.checkinReason}</p>` : ''}
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Aceita Visita no Lar (Dia do Evento)</label>
+                            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Aceita Visita no Lar</label>
                             <select id="edit-guest-visit" ${!canEditCheckin ? 'disabled' : ''} class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none ${!canEditCheckin ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : ''}">
                                 <option value="Pendente" ${guest.acceptsVisit==='Pendente'?'selected':''}>Não informado</option>
                                 <option value="Sim" ${guest.acceptsVisit==='Sim'?'selected':''}>Sim, aceita visita no lar</option>
@@ -4023,7 +4084,7 @@
             const newInviteSent = document.getElementById('edit-guest-invite-sent').value === 'true';
             const newNeedsTransport = document.getElementById('edit-guest-needs-transport').value === 'true';
             const newRsvp = document.getElementById('edit-guest-rsvp').value;
-            const newAttended = document.getElementById('edit-guest-attended').checked;
+            const newAttendanceType = document.getElementById('edit-guest-attendance-type').value;
             const newVisit = document.getElementById('edit-guest-visit').value;
 
             if (!newName) return;
@@ -4039,7 +4100,8 @@
                 guest.rsvp = newRsvp;
             }
             if (!isMember || eventRules.canCheckin) {
-                guest.attended = newAttended;
+                guest.attendanceType = newAttendanceType;
+                guest.attended = newAttendanceType === 'presencial' || newAttendanceType === 'online';
                 guest.acceptsVisit = newVisit;
             }
             syncLegacyGuestStatus(guest);
@@ -4090,7 +4152,7 @@
             renderContent();
         }
 
-        function toggleGuestAttendance(id, isPresent) {
+        function setGuestAttendanceType(id, attendanceType) {
             const guest = db.guests.find(g => g.id === id);
             if (!guest) return;
 
@@ -4103,11 +4165,26 @@
                 }
             }
 
-            guest.attended = isPresent;
+            const normalizedType = ['presencial', 'online', 'nao_presente'].includes(attendanceType)
+                ? attendanceType
+                : 'nao_presente';
+
+            guest.attendanceType = normalizedType;
+            guest.attended = normalizedType === 'presencial' || normalizedType === 'online';
             syncLegacyGuestStatus(guest);
             saveDB();
-            showToast(isPresent ? 'Presença no evento registrada!' : 'Registro de presença desmarcado.');
+
+            const msg = normalizedType === 'presencial'
+                ? 'Presença presencial confirmada!'
+                : normalizedType === 'online'
+                    ? 'Registrado que assistiu online!'
+                    : 'Marcado como não presente.';
+            showToast(msg);
             renderContent();
+        }
+
+        function toggleGuestAttendance(id, isPresent) {
+            setGuestAttendanceType(id, isPresent ? 'presencial' : 'nao_presente');
         }
 
         function updateGuestVisit(id, acceptsVisit) {
@@ -4187,83 +4264,75 @@
 
             const selectedChurchId = churchSelect.value;
             const churchGroups = getChurchGroups(selectedChurchId);
-            const isGeralRole = roleSelect && roleSelect.value === 'admin_geral';
-            const options = Array.from(new Set([
-                ...churchGroups,
-                ...(selectedGrupo ? [selectedGrupo] : []),
-                ...(isGeralRole ? ['Geral'] : [])
-            ])).filter(Boolean);
+            const options = Array.from(new Set([...churchGroups, ...(selectedGrupo ? [selectedGrupo] : []), 'Geral'])).filter(Boolean);
 
-            if (options.length === 0) {
-                groupSelect.innerHTML = `<option value="Grupo 1">Grupo 1</option>`;
-            } else {
-                groupSelect.innerHTML = options.map(grp => `
-                    <option value="${grp}" ${grp === selectedGrupo ? 'selected' : ''}>${grp}</option>
-                `).join('');
+            groupSelect.innerHTML = options.map(grp => `
+                <option value="${grp}" ${grp === selectedGrupo ? 'selected' : ''}>${grp}</option>
+            `).join('');
+
+            if (roleSelect && roleSelect.value === 'admin_geral' && !selectedGrupo) {
+                groupSelect.value = 'Geral';
             }
         }
 
         function openEditUserModal(userId) {
-            if (!db.session || db.session.role !== 'admin_geral') {
-                showToast('Apenas o Admin Geral pode editar todas as informações de um usuário.', 'error');
+            if (db.session.role !== 'admin_geral') {
+                showToast('Apenas o Admin Geral pode editar todos os dados dos usuários.', 'error');
                 return;
             }
             const user = db.users.find(u => u.id === userId);
             if (!user) return;
 
-            const userChurchId = user.churchId || DEFAULT_CHURCH_ID;
-            const safeName = (user.username || '').replace(/"/g, '&quot;');
-            const safePassword = (user.password || '123').replace(/"/g, '&quot;');
-            const safeGroup = (user.grupo || '').replace(/'/g, "\\'");
+            const uChurchId = user.churchId || DEFAULT_CHURCH_ID;
+            const uChurchGroups = getChurchGroups(uChurchId);
+            const groupOptions = Array.from(new Set([...uChurchGroups, user.grupo, 'Geral'])).filter(Boolean);
 
             openModal(`
                 <div class="p-6">
                     <div class="flex items-center justify-between mb-4">
                         <div>
-                            <h3 class="text-lg font-bold text-slate-800">Editar Usuário</h3>
-                            <p class="text-xs text-slate-500 mt-0.5">Altere qualquer dado cadastral, igreja, grupo ou função deste usuário.</p>
+                            <h3 class="text-lg font-bold text-slate-800">Editar Informações do Usuário</h3>
+                            <p class="text-xs text-slate-500 mt-0.5">Altere nome, CPF, igreja, grupo e permissão de acesso.</p>
                         </div>
                         <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
                     </div>
-                    <form onsubmit="handleAdminUpdateUser(event, '${user.id}')" class="space-y-4">
+                    <form onsubmit="handleUpdateUserFull(event, '${user.id}')" class="space-y-4">
                         <div>
                             <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Nome Completo</label>
-                            <input id="edit-user-username" type="text" required value="${safeName}" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none" placeholder="Nome completo">
+                            <input id="edit-user-name" type="text" required value="${user.username.replace(/"/g, '&quot;')}" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none" placeholder="Nome completo">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">CPF <span class="normal-case font-normal text-slate-400">(Opcional — preencha para liberar login)</span></label>
+                            <input id="edit-user-cpf" type="text" inputmode="numeric" maxlength="14" value="${user.cpf ? formatCpf(user.cpf) : ''}" oninput="this.value = formatCpf(this.value)" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none" placeholder="000.000.000-00 (opcional)">
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                                <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">CPF <span class="normal-case font-normal text-slate-400">(Opcional)</span></label>
-                                <input id="edit-user-cpf" type="text" inputmode="numeric" maxlength="14" value="${user.cpf ? formatCpf(user.cpf) : ''}" oninput="this.value = formatCpf(this.value)" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none" placeholder="000.000.000-00 (opcional)">
+                                <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Igreja</label>
+                                <select id="edit-user-church" onchange="populateEditUserGroupSelect()" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
+                                    ${db.churches.map(c => `
+                                        <option value="${c.id}" ${uChurchId === c.id ? 'selected' : ''}>${c.name}</option>
+                                    `).join('')}
+                                </select>
                             </div>
                             <div>
-                                <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Senha</label>
-                                <input id="edit-user-password" type="text" required value="${safePassword}" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none" placeholder="Senha de acesso">
+                                <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Grupo</label>
+                                <select id="edit-user-group" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
+                                    ${groupOptions.map(grp => `
+                                        <option value="${grp}" ${user.grupo === grp ? 'selected' : ''}>${grp}</option>
+                                    `).join('')}
+                                </select>
                             </div>
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Igreja</label>
-                            <select id="edit-user-church" onchange="populateEditUserGroupSelect()" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
-                                ${db.churches.map(c => `
-                                    <option value="${c.id}" ${c.id === userChurchId ? 'selected' : ''}>${c.name}</option>
-                                `).join('')}
+                            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Permissão / Função</label>
+                            <select id="edit-user-role" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
+                                <option value="membro" ${user.role === 'membro' ? 'selected' : ''}>Membro</option>
+                                <option value="obreiro" ${user.role === 'obreiro' ? 'selected' : ''}>Obreiro</option>
+                                <option value="secretario" ${user.role === 'secretario' ? 'selected' : ''}>Secretário(a)</option>
+                                <option value="respo_assistente" ${user.role === 'respo_assistente' ? 'selected' : ''}>Respo Assistente</option>
+                                <option value="admin_grupo" ${user.role === 'admin_grupo' ? 'selected' : ''}>Admin de Grupo</option>
+                                <option value="admin_geral" ${user.role === 'admin_geral' ? 'selected' : ''}>Admin Geral</option>
                             </select>
-                        </div>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                                <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Grupo</label>
-                                <select id="edit-user-group" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none"></select>
-                            </div>
-                            <div>
-                                <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Função / Cargo</label>
-                                <select id="edit-user-role" onchange="populateEditUserGroupSelect(document.getElementById('edit-user-group').value)" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
-                                    <option value="membro" ${user.role === 'membro' ? 'selected' : ''}>Membro</option>
-                                    <option value="obreiro" ${user.role === 'obreiro' ? 'selected' : ''}>Obreiro</option>
-                                    <option value="secretario" ${user.role === 'secretario' ? 'selected' : ''}>Secretário(a)</option>
-                                    <option value="respo_assistente" ${user.role === 'respo_assistente' ? 'selected' : ''}>Respo Assistente</option>
-                                    <option value="admin_grupo" ${user.role === 'admin_grupo' ? 'selected' : ''}>Admin Grupo</option>
-                                    <option value="admin_geral" ${user.role === 'admin_geral' ? 'selected' : ''}>Admin Geral</option>
-                                </select>
-                            </div>
                         </div>
                         <div class="flex justify-end space-x-3 pt-4">
                             <button type="button" onclick="closeModal()" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-sm font-semibold">Cancelar</button>
@@ -4272,35 +4341,28 @@
                     </form>
                 </div>
             `);
-
-            populateEditUserGroupSelect(user.grupo);
         }
 
-        function handleAdminUpdateUser(e, userId) {
+        function handleUpdateUserFull(e, userId) {
             e.preventDefault();
-            if (!db.session || db.session.role !== 'admin_geral') return;
+            if (db.session.role !== 'admin_geral') return;
 
             const user = db.users.find(u => u.id === userId);
             if (!user) return;
 
-            const newUsername = document.getElementById('edit-user-username').value.trim();
+            const newName = document.getElementById('edit-user-name').value.trim();
             const newCpfDigits = cleanCpf(document.getElementById('edit-user-cpf').value);
-            const newPassword = document.getElementById('edit-user-password').value.trim();
             const newChurchId = document.getElementById('edit-user-church').value;
-            const newGroup = document.getElementById('edit-user-group').value;
+            const newGrupo = document.getElementById('edit-user-group').value;
             const newRole = document.getElementById('edit-user-role').value;
 
-            if (!newUsername) {
+            if (!newName) {
                 showToast('Informe o nome completo do usuário.', 'error');
                 return;
             }
             if (newCpfDigits.length > 0 && newCpfDigits.length !== 11) {
                 showToast('Se informado, o CPF deve conter 11 dígitos.', 'error');
                 document.getElementById('edit-user-cpf').focus();
-                return;
-            }
-            if (!newPassword) {
-                showToast('Informe a senha do usuário.', 'error');
                 return;
             }
 
@@ -4315,26 +4377,25 @@
 
             const duplicateName = db.users.some(u =>
                 u.id !== userId &&
-                u.username.trim().toLowerCase() === newUsername.toLowerCase()
+                u.username.trim().toLowerCase() === newName.toLowerCase()
             );
             if (duplicateName) {
                 showToast('Já existe outro usuário cadastrado com este nome.', 'error');
-                document.getElementById('edit-user-username').focus();
+                document.getElementById('edit-user-name').focus();
                 return;
             }
 
-            user.username = newUsername;
+            user.username = newName;
             user.cpf = newCpfDigits;
-            user.password = newPassword;
             user.churchId = newChurchId;
-            user.grupo = newGroup;
+            user.grupo = newGrupo;
             user.role = newRole;
 
             db.guests.forEach(g => {
                 if (g.memberId === userId) {
-                    g.memberName = newUsername;
+                    g.memberName = newName;
                     g.churchId = newChurchId;
-                    g.grupo = newGroup;
+                    g.grupo = newGrupo;
                 }
             });
 
@@ -4344,52 +4405,51 @@
 
             saveDB();
             closeModal();
-            showToast(`Informações de "${newUsername}" atualizadas com sucesso!`);
+            showToast(`Informações de "${newName}" atualizadas com sucesso!`);
             renderApp();
         }
 
         function openDeleteUserModal(userId) {
-            if (!db.session || (db.session.role !== 'admin_grupo' && db.session.role !== 'admin_geral')) {
-                showToast('Você não tem permissão para excluir usuários.', 'error');
-                return;
-            }
             const targetUser = db.users.find(u => u.id === userId);
             if (!targetUser) return;
 
             if (targetUser.id === db.session.id) {
-                showToast('Você não pode excluir sua própria conta enquanto está logado.', 'error');
+                showToast('Você não pode excluir a sua própria conta logada.', 'error');
                 return;
             }
-
             if (db.session.role === 'admin_grupo') {
                 if (targetUser.role === 'admin_geral' || targetUser.grupo !== db.session.grupo || (targetUser.churchId || DEFAULT_CHURCH_ID) !== getCurrentChurchId()) {
                     showToast('Você só pode excluir membros do seu próprio grupo.', 'error');
                     return;
                 }
+            } else if (db.session.role !== 'admin_geral') {
+                showToast('Você não tem permissão para excluir usuários.', 'error');
+                return;
             }
 
-            const userGuestsCount = db.guests.filter(g => g.memberId === userId).length;
+            const userGuestsCount = db.guests.filter(g => g.memberId === targetUser.id).length;
 
             openModal(`
                 <div class="p-6">
-                    <div class="flex items-start space-x-3.5 mb-4">
-                        <div class="h-11 w-11 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center text-lg shrink-0">
-                            <i class="fa-solid fa-triangle-exclamation"></i>
-                        </div>
-                        <div class="flex-1">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center space-x-3">
+                            <div class="h-10 w-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center text-lg shrink-0">
+                                <i class="fa-solid fa-triangle-exclamation"></i>
+                            </div>
                             <h3 class="text-lg font-bold text-slate-800">Excluir Usuário</h3>
-                            <p class="text-sm text-slate-600 mt-1">
-                                Tem certeza que deseja excluir <strong class="text-slate-800">${targetUser.username}</strong> (${targetUser.grupo})?
-                            </p>
-                            ${userGuestsCount > 0 ? `
-                                <p class="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 mt-2.5">
-                                    <i class="fa-solid fa-circle-info mr-1"></i>
-                                    Atenção: Este membro possui <strong>${userGuestsCount}</strong> convidado(s) vinculado(s) que também serão removidos.
-                                </p>
-                            ` : ''}
                         </div>
+                        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
                     </div>
-                    <div class="flex justify-end space-x-3 pt-4 border-t border-slate-100">
+                    <p class="text-sm text-slate-600 leading-relaxed">
+                        Tem certeza que deseja excluir <strong class="text-slate-800">${targetUser.username}</strong> (${targetUser.grupo})?
+                    </p>
+                    ${userGuestsCount > 0 ? `
+                        <div class="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
+                            <i class="fa-solid fa-circle-info mr-1"></i>
+                            Este membro possui <strong>${userGuestsCount} convidado(s)</strong> cadastrado(s), que também serão removidos da lista do evento.
+                        </div>
+                    ` : ''}
+                    <div class="flex justify-end space-x-3 pt-5">
                         <button type="button" onclick="closeModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-sm font-semibold">Cancelar</button>
                         <button type="button" onclick="confirmDeleteUser('${targetUser.id}')" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-sm font-semibold shadow-md">Confirmar Exclusão</button>
                     </div>
@@ -4398,23 +4458,19 @@
         }
 
         function confirmDeleteUser(userId) {
-            if (!db.session || (db.session.role !== 'admin_grupo' && db.session.role !== 'admin_geral')) return;
             const targetUser = db.users.find(u => u.id === userId);
-            if (!targetUser || targetUser.id === db.session.id) {
-                closeModal();
-                return;
-            }
+            if (!targetUser || targetUser.id === db.session.id) return;
 
             if (db.session.role === 'admin_grupo') {
                 if (targetUser.role === 'admin_geral' || targetUser.grupo !== db.session.grupo || (targetUser.churchId || DEFAULT_CHURCH_ID) !== getCurrentChurchId()) {
-                    closeModal();
-                    showToast('Permissão negada para excluir este usuário.', 'error');
                     return;
                 }
+            } else if (db.session.role !== 'admin_geral') {
+                return;
             }
 
-            const deletedName = targetUser.username;
-
+            const removedName = targetUser.username;
+            db.users = db.users.filter(u => u.id !== userId);
             db.guests = db.guests.filter(g => g.memberId !== userId);
 
             if (db.memberAttendance) {
@@ -4425,45 +4481,22 @@
                 });
             }
 
-            db.users = db.users.filter(u => u.id !== userId);
-
             saveDB();
             closeModal();
-            showToast(`Usuário "${deletedName}" excluído com sucesso.`, 'info');
+            showToast(`Usuário "${removedName}" excluído com sucesso.`, 'info');
             renderContent();
         }
 
         function deleteGuest(id) {
             db.guests = db.guests.filter(g => g.id !== id);
             saveDB();
-            showToast('Convidado removido.', 'info');
-            renderContent();
-        }
-
-        function toggleSelfAttendance() {
-            const churchId = getCurrentChurchId();
-            const eventRules = getMemberEventPermissions(churchId);
-            if (!eventRules.canCheckin) {
-                showToast(`Ação bloqueada: ${eventRules.checkinReason}.`, 'error');
-                return;
-            }
-            const activeEvent = getActiveChurchEvent(churchId);
-            if (!activeEvent) {
-                showToast('Nenhum evento ativo nesta igreja no momento.', 'error');
-                return;
-            }
-            if (!db.memberAttendance[activeEvent.id]) {
-                db.memberAttendance[activeEvent.id] = {};
-            }
-            const currentStatus = Boolean(db.memberAttendance[activeEvent.id][db.session.id]);
-            db.memberAttendance[activeEvent.id][db.session.id] = !currentStatus;
-            saveDB();
-            showToast(!currentStatus ? 'Sua presença no evento foi confirmada!' : 'Sua confirmação de presença foi removida.');
+            showToast('Convidado excluído.', 'info');
             renderContent();
         }
 
         function openAddEventModal() {
             const currentChurch = getCurrentChurch();
+            const totalChurches = db.churches.length;
             openModal(`
                 <div class="p-6">
                     <div class="flex items-center justify-between mb-4">
@@ -4475,8 +4508,8 @@
                     </div>
                     <form onsubmit="handleCreateEvent(event)" class="space-y-4">
                         <div>
-                            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Nome do Evento</label>
-                            <input id="ev-title" type="text" required class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none" placeholder="Ex: Culto Especial de Missões">
+                            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Título do Evento</label>
+                            <input id="ev-title" type="text" required class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
                         </div>
                         <div>
                             <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Data</label>
@@ -4484,20 +4517,20 @@
                         </div>
                         <div>
                             <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Descrição</label>
-                            <textarea id="ev-desc" rows="3" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none" placeholder="Detalhes do evento..."></textarea>
+                            <textarea id="ev-desc" rows="2" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none"></textarea>
                         </div>
-                        <div class="pt-1">
-                            <label class="inline-flex items-start space-x-2.5 p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/70 text-slate-700 cursor-pointer w-full">
-                                <input id="ev-all-churches" type="checkbox" class="rounded text-brand-600 focus:ring-brand-500 h-4 w-4 mt-0.5 shrink-0">
-                                <span class="text-xs leading-relaxed">
-                                    <strong class="block text-slate-800 text-sm">Evento para todas as igrejas</strong>
-                                    Cria e ativa automaticamente este mesmo evento em todas as igrejas cadastradas no sistema (${db.churches.length} igreja(s)).
-                                </span>
+                        <div class="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200">
+                            <label class="flex items-start space-x-3 cursor-pointer">
+                                <input id="ev-all-churches" type="checkbox" class="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500">
+                                <div>
+                                    <span class="block text-xs font-bold text-indigo-900">Criar para todas as igrejas (${totalChurches})</span>
+                                    <span class="block text-[11px] text-indigo-700/80 mt-0.5">Quando marcado, este evento será criado e replicado automaticamente para todas as igrejas cadastradas.</span>
+                                </div>
                             </label>
                         </div>
                         <div class="flex justify-end space-x-3 pt-4">
                             <button type="button" onclick="closeModal()" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-sm font-semibold">Cancelar</button>
-                            <button type="submit" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-sm font-semibold shadow-md">Salvar Evento</button>
+                            <button type="submit" class="px-4 py-2 bg-brand-600 text-white rounded-xl text-sm font-semibold">Criar Evento</button>
                         </div>
                     </form>
                 </div>
@@ -4506,96 +4539,105 @@
 
         function handleCreateEvent(e) {
             e.preventDefault();
-            const churchId = getCurrentChurchId();
-            const title = document.getElementById('ev-title').value.trim();
+            const title = document.getElementById('ev-title').value;
             const date = document.getElementById('ev-date').value;
-            const description = document.getElementById('ev-desc').value.trim();
-            const applyToAllChurches = Boolean(document.getElementById('ev-all-churches')?.checked);
+            const description = document.getElementById('ev-desc').value;
+            const createForAllChurches = Boolean(document.getElementById('ev-all-churches')?.checked);
+            const churchId = getCurrentChurchId();
+            const currentChurch = getCurrentChurch();
 
-            if (applyToAllChurches) {
+            if (createForAllChurches) {
                 const targetChurches = db.churches.length > 0 ? db.churches : DEFAULT_CHURCHES;
-                const sharedGroupId = 'ev_shared_' + Date.now();
-
-                db.events.forEach(ev => {
-                    ev.status = 'Planejado';
-                });
-
+                const baseTimestamp = Date.now();
                 targetChurches.forEach((church, idx) => {
                     db.events.push({
-                        id: `ev_${Date.now()}_${idx}`,
-                        sharedGroupId,
+                        id: `e_${baseTimestamp}_${idx}`,
                         churchId: church.id,
-                        allChurches: true,
                         title,
                         date,
                         description,
-                        status: 'Ativo'
+                        status: 'Planejado',
+                        allChurches: true
                     });
                 });
-
                 saveDB();
                 closeModal();
-                showToast(`Evento "${title}" criado e ativado para todas as ${targetChurches.length} igrejas!`);
-                renderApp();
-                return;
+                showToast(`Evento criado para todas as ${targetChurches.length} igrejas!`);
+            } else {
+                db.events.push({
+                    id: 'e_' + Date.now(),
+                    churchId,
+                    title,
+                    date,
+                    description,
+                    status: 'Planejado',
+                    allChurches: false
+                });
+                saveDB();
+                closeModal();
+                showToast(`Evento criado para ${currentChurch.name}!`);
             }
-
-            db.events.forEach(ev => {
-                if ((ev.churchId || DEFAULT_CHURCH_ID) === churchId) {
-                    ev.status = 'Planejado';
-                }
-            });
-
-            const newEv = {
-                id: 'ev_' + Date.now(),
-                churchId,
-                allChurches: false,
-                title,
-                date,
-                description,
-                status: 'Ativo'
-            };
-
-            db.events.push(newEv);
-            saveDB();
-            closeModal();
-            showToast('Evento criado e ativado para esta igreja!');
             renderApp();
         }
 
         function toggleEventStatus(id) {
-            const ev = db.events.find(e => e.id === id);
-            if (!ev) return;
+            const target = db.events.find(ev => ev.id === id);
+            if (!target) return;
+            const targetChurchId = target.churchId || getCurrentChurchId();
 
-            const evChurchId = ev.churchId || DEFAULT_CHURCH_ID;
-
-            if (ev.status === 'Ativo') {
-                ev.status = 'Planejado';
+            if (target.status === 'Ativo') {
+                target.status = 'Planejado';
             } else {
-                db.events.forEach(item => {
-                    if ((item.churchId || DEFAULT_CHURCH_ID) === evChurchId) {
-                        item.status = 'Planejado';
+                db.events.forEach(ev => {
+                    if ((ev.churchId || DEFAULT_CHURCH_ID) === targetChurchId) {
+                        ev.status = 'Planejado';
                     }
                 });
-                ev.status = 'Ativo';
+                target.status = 'Ativo';
             }
-
             saveDB();
-            showToast(`Status do evento alterado para ${ev.status}`);
+            showToast('Status do evento atualizado!');
             renderApp();
         }
 
         function deleteEvent(id) {
-            db.events = db.events.filter(e => e.id !== id);
+            db.events = db.events.filter(ev => ev.id !== id);
+            if (db.memberAttendance && db.memberAttendance[id]) {
+                delete db.memberAttendance[id];
+            }
             saveDB();
-            showToast('Evento excluído.', 'info');
+            showToast('Evento excluído!', 'info');
             renderApp();
         }
 
+        function toggleSelfAttendance() {
+            const churchId = getCurrentChurchId();
+            const activeEvent = getActiveChurchEvent(churchId);
+            if (!activeEvent) {
+                showToast('Nenhum evento ativo no momento.', 'error');
+                return;
+            }
+
+            const eventRules = getMemberEventPermissions(churchId);
+            if (!eventRules.canCheckin) {
+                showToast(`Confirmação bloqueada: ${eventRules.checkinReason}.`, 'error');
+                return;
+            }
+
+            if (!db.memberAttendance[activeEvent.id]) {
+                db.memberAttendance[activeEvent.id] = {};
+            }
+
+            const current = Boolean(db.memberAttendance[activeEvent.id][db.session.id]);
+            db.memberAttendance[activeEvent.id][db.session.id] = !current;
+            saveDB();
+            showToast(!current ? 'Sua presença no evento foi confirmada!' : 'Sua confirmação de presença foi desmarcada.');
+            renderContent();
+        }
+
         // --- START APPLICATION ---
-        window.addEventListener('DOMContentLoaded', () => {
-            initDatabase();
-        });
+        window.addEventListener('DOMContentLoaded', initDatabase);
+
     </script>
 </body>
 </html>
